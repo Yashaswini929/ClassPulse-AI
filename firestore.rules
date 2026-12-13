@@ -1,0 +1,646 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Flat Global Helpers (3 max, zero cross-calls) ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'yashaswinihb8@gmail.com'
+          || exists(/databases/$(database)/documents/Admins/$(request.auth.uid))
+        );
+    }
+
+    function isTeacher() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'yashaswinihb8@gmail.com'
+          || exists(/databases/$(database)/documents/Admins/$(request.auth.uid))
+          || (
+            exists(/databases/$(database)/documents/Teachers/$(request.auth.uid))
+            && get(/databases/$(database)/documents/Teachers/$(request.auth.uid)).data.verified == true
+          )
+        );
+    }
+
+    // --- Collection Rules ---
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    match /Admins/{adminId} {
+      allow get: if (isSignedIn() && request.auth.uid == adminId) || isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    match /Users/{userId} {
+      allow get: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && userId.size() >= 1 && userId.size() <= 128 && userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'activePortal', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'activePortal', 'photoUrl', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 120
+        && request.resource.data.email is string && request.resource.data.email.size() >= 3 && request.resource.data.email.size() <= 200
+        && request.resource.data.role in ['student', 'teacher', 'admin']
+        && request.resource.data.activePortal in ['student', 'teacher']
+        && (!('photoUrl' in request.resource.data) || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 500))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (isAdmin() || (request.resource.data.role == 'student' && request.resource.data.activePortal == 'student'));
+      allow update: if isSignedIn()
+        && request.resource.data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'activePortal', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'activePortal', 'photoUrl', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 120
+        && request.resource.data.email is string && request.resource.data.email.size() >= 3 && request.resource.data.email.size() <= 200
+        && request.resource.data.role in ['student', 'teacher', 'admin']
+        && request.resource.data.activePortal in ['student', 'teacher']
+        && (!('photoUrl' in request.resource.data) || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 500))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (isAdmin() || (
+          request.auth.uid == userId
+          && request.resource.data.role == resource.data.role
+          && (request.resource.data.activePortal == 'student' || isTeacher())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoUrl', 'activePortal', 'updatedAt'])
+        ));
+      allow delete: if isAdmin();
+    }
+
+    match /Institutions/{institutionId} {
+      allow get, list: if isSignedIn() && (isAdmin() || resource.data.adminUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && institutionId.size() >= 2 && institutionId.size() <= 64 && institutionId.matches('^[A-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll(['id', 'name', 'type', 'adminUid', 'adminEmail', 'adminName', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['id', 'name', 'type', 'adminUid', 'adminEmail', 'adminName', 'createdAt', 'updatedAt'])
+        && request.resource.data.id == institutionId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 140
+        && request.resource.data.type in ['School', 'College']
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.adminEmail is string && request.resource.data.adminEmail.size() >= 3 && request.resource.data.adminEmail.size() <= 200
+        && request.resource.data.adminName is string && request.resource.data.adminName.size() >= 1 && request.resource.data.adminName.size() <= 120
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSignedIn()
+        && request.resource.data.keys().hasAll(['id', 'name', 'type', 'adminUid', 'adminEmail', 'adminName', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['id', 'name', 'type', 'adminUid', 'adminEmail', 'adminName', 'createdAt', 'updatedAt'])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 140
+        && request.resource.data.type in ['School', 'College']
+        && request.resource.data.adminUid == resource.data.adminUid
+        && request.resource.data.adminEmail is string && request.resource.data.adminEmail.size() >= 3 && request.resource.data.adminEmail.size() <= 200
+        && request.resource.data.adminName is string && request.resource.data.adminName.size() >= 1 && request.resource.data.adminName.size() <= 120
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (isAdmin() || resource.data.adminUid == request.auth.uid);
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.adminUid == request.auth.uid);
+
+      match /Members/{memberId} {
+        allow get, list: if isSignedIn() && (
+          isAdmin()
+          || (exists(/databases/$(database)/documents/Institutions/$(institutionId))
+              && get(/databases/$(database)/documents/Institutions/$(institutionId)).data.adminUid == request.auth.uid)
+        );
+        allow create: if isSignedIn()
+          && memberId.size() >= 1 && memberId.size() <= 128 && memberId.matches('^[a-zA-Z0-9_\\-]+$')
+          && (isAdmin() || get(/databases/$(database)/documents/Institutions/$(institutionId)).data.adminUid == request.auth.uid)
+          && request.resource.data.keys().hasAll([
+            'id', 'institutionId', 'userId', 'role', 'name', 'mobileNumber',
+            'rollOrDept', 'assignedSubjects', 'assignedClasses', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'id', 'institutionId', 'userId', 'role', 'name', 'mobileNumber',
+            'rollOrDept', 'assignedSubjects', 'assignedClasses', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.id == memberId
+          && request.resource.data.institutionId == institutionId
+          && request.resource.data.userId is string && request.resource.data.userId.size() >= 1 && request.resource.data.userId.size() <= 128
+          && request.resource.data.role in ['student', 'teacher']
+          && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+          && request.resource.data.mobileNumber is string && request.resource.data.mobileNumber.size() >= 7 && request.resource.data.mobileNumber.size() <= 24
+          && request.resource.data.rollOrDept is string && request.resource.data.rollOrDept.size() <= 80
+          && request.resource.data.assignedSubjects is list && request.resource.data.assignedSubjects.size() <= 20
+          && request.resource.data.assignedClasses is list && request.resource.data.assignedClasses.size() <= 20
+          && request.resource.data.status in ['active', 'deactivated']
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isSignedIn()
+          && (isAdmin() || get(/databases/$(database)/documents/Institutions/$(institutionId)).data.adminUid == request.auth.uid)
+          && request.resource.data.keys().hasAll([
+            'id', 'institutionId', 'userId', 'role', 'name', 'mobileNumber',
+            'rollOrDept', 'assignedSubjects', 'assignedClasses', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'id', 'institutionId', 'userId', 'role', 'name', 'mobileNumber',
+            'rollOrDept', 'assignedSubjects', 'assignedClasses', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.institutionId == resource.data.institutionId
+          && request.resource.data.userId is string && request.resource.data.userId.size() >= 1 && request.resource.data.userId.size() <= 128
+          && request.resource.data.role in ['student', 'teacher']
+          && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+          && request.resource.data.mobileNumber is string && request.resource.data.mobileNumber.size() >= 7 && request.resource.data.mobileNumber.size() <= 24
+          && request.resource.data.rollOrDept is string && request.resource.data.rollOrDept.size() <= 80
+          && request.resource.data.assignedSubjects is list && request.resource.data.assignedSubjects.size() <= 20
+          && request.resource.data.assignedClasses is list && request.resource.data.assignedClasses.size() <= 20
+          && request.resource.data.status in ['active', 'deactivated']
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isSignedIn()
+          && (isAdmin() || get(/databases/$(database)/documents/Institutions/$(institutionId)).data.adminUid == request.auth.uid);
+      }
+    }
+
+    match /Teachers/{teacherId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (resource.data.verified == true || isAdmin());
+      allow create: if isAdmin()
+        && teacherId.size() >= 1 && teacherId.size() <= 128 && teacherId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll(['uid', 'name', 'department', 'verified', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'department', 'bio', 'verified', 'createdAt'])
+        && request.resource.data.uid == teacherId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+        && request.resource.data.department is string && request.resource.data.department.size() >= 1 && request.resource.data.department.size() <= 120
+        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 400))
+        && request.resource.data.verified is bool
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasAll(['uid', 'name', 'department', 'verified', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'department', 'bio', 'verified', 'createdAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+        && request.resource.data.department is string && request.resource.data.department.size() >= 1 && request.resource.data.department.size() <= 120
+        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 400))
+        && request.resource.data.verified is bool
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /Students/{studentId} {
+      allow get: if (isSignedIn() && request.auth.uid == studentId) || isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin()
+        && studentId.size() >= 1 && studentId.size() <= 128 && studentId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll(['uid', 'name', 'enrolledSubjects', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'rollNumber', 'enrolledSubjects', 'createdAt'])
+        && request.resource.data.uid == studentId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+        && (!('rollNumber' in request.resource.data) || (request.resource.data.rollNumber is string && request.resource.data.rollNumber.size() <= 40))
+        && request.resource.data.enrolledSubjects is list && request.resource.data.enrolledSubjects.size() <= 20
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasAll(['uid', 'name', 'enrolledSubjects', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'rollNumber', 'enrolledSubjects', 'createdAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+        && (!('rollNumber' in request.resource.data) || (request.resource.data.rollNumber is string && request.resource.data.rollNumber.size() <= 40))
+        && request.resource.data.enrolledSubjects is list && request.resource.data.enrolledSubjects.size() <= 20
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /Classes/{classId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && request.query.limit <= 100;
+      allow create: if isTeacher()
+        && classId.size() >= 1 && classId.size() <= 128 && classId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll([
+          'id', 'teacherId', 'teacherName', 'subject', 'className', 'topic',
+          'activeTopicId', 'mode', 'status', 'scheduledDate', 'scheduledTime',
+          'joinCode', 'connectedCount', 'recordingStatus', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'institutionId', 'teacherId', 'teacherName', 'subject', 'className', 'topic',
+          'activeTopicId', 'mode', 'status', 'scheduledDate', 'scheduledTime',
+          'joinCode', 'connectedCount', 'recordingStatus', 'activeQuizId',
+          'lessonNotes', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == classId
+        && request.resource.data.teacherId == request.auth.uid
+        && (!('institutionId' in request.resource.data) || (request.resource.data.institutionId is string && request.resource.data.institutionId.size() >= 2 && request.resource.data.institutionId.size() <= 64))
+        && request.resource.data.teacherName is string && request.resource.data.teacherName.size() >= 1 && request.resource.data.teacherName.size() <= 120
+        && request.resource.data.subject is string && request.resource.data.subject.size() >= 1 && request.resource.data.subject.size() <= 100
+        && request.resource.data.className is string && request.resource.data.className.size() >= 1 && request.resource.data.className.size() <= 140
+        && request.resource.data.topic is string && request.resource.data.topic.size() >= 1 && request.resource.data.topic.size() <= 200
+        && request.resource.data.activeTopicId is string && request.resource.data.activeTopicId.size() >= 1 && request.resource.data.activeTopicId.size() <= 128
+        && request.resource.data.mode in ['physical', 'online']
+        && request.resource.data.status in ['upcoming', 'live', 'paused', 'ended']
+        && request.resource.data.scheduledDate is string && request.resource.data.scheduledDate.size() >= 4 && request.resource.data.scheduledDate.size() <= 20
+        && request.resource.data.scheduledTime is string && request.resource.data.scheduledTime.size() >= 2 && request.resource.data.scheduledTime.size() <= 20
+        && request.resource.data.joinCode is string && request.resource.data.joinCode.size() >= 4 && request.resource.data.joinCode.size() <= 16
+        && request.resource.data.connectedCount is int && request.resource.data.connectedCount >= 0 && request.resource.data.connectedCount <= 5000
+        && request.resource.data.recordingStatus in ['IDLE', 'RECORDING', 'PROCESSING', 'AVAILABLE', 'FAILED']
+        && (!('activeQuizId' in request.resource.data) || (request.resource.data.activeQuizId is string && request.resource.data.activeQuizId.size() <= 128))
+        && (!('lessonNotes' in request.resource.data) || (request.resource.data.lessonNotes is string && request.resource.data.lessonNotes.size() <= 4000))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSignedIn()
+        && request.resource.data.keys().hasAll([
+          'id', 'teacherId', 'teacherName', 'subject', 'className', 'topic',
+          'activeTopicId', 'mode', 'status', 'scheduledDate', 'scheduledTime',
+          'joinCode', 'connectedCount', 'recordingStatus', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'institutionId', 'teacherId', 'teacherName', 'subject', 'className', 'topic',
+          'activeTopicId', 'mode', 'status', 'scheduledDate', 'scheduledTime',
+          'joinCode', 'connectedCount', 'recordingStatus', 'activeQuizId',
+          'lessonNotes', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.teacherId == resource.data.teacherId
+        && request.resource.data.topic is string && request.resource.data.topic.size() >= 1 && request.resource.data.topic.size() <= 200
+        && request.resource.data.activeTopicId is string && request.resource.data.activeTopicId.size() >= 1 && request.resource.data.activeTopicId.size() <= 128
+        && request.resource.data.status in ['upcoming', 'live', 'paused', 'ended']
+        && request.resource.data.connectedCount is int && request.resource.data.connectedCount >= 0 && request.resource.data.connectedCount <= 5000
+        && request.resource.data.recordingStatus in ['IDLE', 'RECORDING', 'PROCESSING', 'AVAILABLE', 'FAILED']
+        && (!('activeQuizId' in request.resource.data) || (request.resource.data.activeQuizId is string && request.resource.data.activeQuizId.size() <= 128))
+        && (!('lessonNotes' in request.resource.data) || (request.resource.data.lessonNotes is string && request.resource.data.lessonNotes.size() <= 4000))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          isAdmin()
+          || (isTeacher()
+              && resource.data.teacherId == request.auth.uid
+              && resource.data.status != 'ended'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'topic', 'activeTopicId', 'status', 'recordingStatus',
+                'activeQuizId', 'lessonNotes', 'connectedCount', 'updatedAt'
+              ]))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['connectedCount', 'updatedAt'])
+              && ((resource.data.status == 'live' && request.resource.data.connectedCount == resource.data.connectedCount + 1)
+                  || (request.resource.data.connectedCount == resource.data.connectedCount - 1 && request.resource.data.connectedCount >= 0)))
+        );
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+
+      match /Topics/{topicId} {
+        allow get, list: if isSignedIn()
+          && exists(/databases/$(database)/documents/Classes/$(classId));
+        allow create: if isTeacher()
+          && topicId.size() >= 1 && topicId.size() <= 128 && topicId.matches('^[a-zA-Z0-9_\\-]+$')
+          && request.resource.data.keys().hasAll(['id', 'classId', 'teacherId', 'title', 'order', 'status', 'createdAt'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'classId', 'teacherId', 'title', 'order', 'status',
+            'aiSummary', 'aiExplanation', 'aiExample', 'aiTeachingTip', 'createdAt'
+          ])
+          && request.resource.data.id == topicId
+          && request.resource.data.classId == classId
+          && request.resource.data.teacherId == request.auth.uid
+          && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 200
+          && request.resource.data.order is int && request.resource.data.order >= 1 && request.resource.data.order <= 200
+          && request.resource.data.status in ['active', 'needs_review', 're_explained', 'clear']
+          && (!('aiSummary' in request.resource.data) || (request.resource.data.aiSummary is string && request.resource.data.aiSummary.size() <= 1000))
+          && (!('aiExplanation' in request.resource.data) || (request.resource.data.aiExplanation is string && request.resource.data.aiExplanation.size() <= 2500))
+          && (!('aiExample' in request.resource.data) || (request.resource.data.aiExample is string && request.resource.data.aiExample.size() <= 2500))
+          && (!('aiTeachingTip' in request.resource.data) || (request.resource.data.aiTeachingTip is string && request.resource.data.aiTeachingTip.size() <= 600))
+          && request.resource.data.createdAt == request.time
+          && getAfter(/databases/$(database)/documents/Classes/$(classId)).data.teacherId == request.auth.uid;
+        allow update: if isTeacher()
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.classId == resource.data.classId
+          && request.resource.data.teacherId == resource.data.teacherId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 200
+          && request.resource.data.status in ['active', 'needs_review', 're_explained', 'clear']
+          && (!('aiSummary' in request.resource.data) || (request.resource.data.aiSummary is string && request.resource.data.aiSummary.size() <= 1000))
+          && (!('aiExplanation' in request.resource.data) || (request.resource.data.aiExplanation is string && request.resource.data.aiExplanation.size() <= 2500))
+          && (!('aiExample' in request.resource.data) || (request.resource.data.aiExample is string && request.resource.data.aiExample.size() <= 2500))
+          && (!('aiTeachingTip' in request.resource.data) || (request.resource.data.aiTeachingTip is string && request.resource.data.aiTeachingTip.size() <= 600))
+          && get(/databases/$(database)/documents/Classes/$(classId)).data.teacherId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'status', 'aiSummary', 'aiExplanation', 'aiExample', 'aiTeachingTip'
+          ]);
+        allow delete: if isTeacher()
+          && get(/databases/$(database)/documents/Classes/$(classId)).data.teacherId == request.auth.uid;
+      }
+    }
+
+    match /ClassAttendance/{studentId} {
+      allow get: if (isSignedIn() && request.auth.uid == studentId) || isTeacher();
+      allow list: if isTeacher() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if isSignedIn()
+        && studentId.size() >= 1 && studentId.size() <= 128 && studentId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.auth.uid == studentId
+        && request.resource.data.keys().hasAll([
+          'studentId', 'classId', 'subject', 'className', 'status',
+          'tabSessionId', 'joinedAt', 'lastHeartbeatAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'studentId', 'classId', 'subject', 'className', 'status',
+          'tabSessionId', 'joinedAt', 'lastHeartbeatAt', 'updatedAt'
+        ])
+        && request.resource.data.studentId == studentId
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && request.resource.data.subject is string && request.resource.data.subject.size() >= 1 && request.resource.data.subject.size() <= 100
+        && request.resource.data.className is string && request.resource.data.className.size() >= 1 && request.resource.data.className.size() <= 140
+        && request.resource.data.status == 'active'
+        && request.resource.data.tabSessionId is string && request.resource.data.tabSessionId.size() >= 4 && request.resource.data.tabSessionId.size() <= 128
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.lastHeartbeatAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/Classes/$(request.resource.data.classId)).data.status == 'live';
+      allow update: if isSignedIn()
+        && request.auth.uid == studentId
+        && request.resource.data.keys().hasAll([
+          'studentId', 'classId', 'subject', 'className', 'status',
+          'tabSessionId', 'joinedAt', 'lastHeartbeatAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'studentId', 'classId', 'subject', 'className', 'status',
+          'tabSessionId', 'joinedAt', 'lastHeartbeatAt', 'updatedAt'
+        ])
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && request.resource.data.subject is string && request.resource.data.subject.size() >= 1 && request.resource.data.subject.size() <= 100
+        && request.resource.data.className is string && request.resource.data.className.size() >= 1 && request.resource.data.className.size() <= 140
+        && request.resource.data.tabSessionId is string && request.resource.data.tabSessionId.size() >= 4 && request.resource.data.tabSessionId.size() <= 128
+        && request.resource.data.updatedAt == request.time
+        && (
+          (request.resource.data.status == 'left'
+            && resource.data.status == 'active'
+            && request.resource.data.classId == resource.data.classId
+            && request.resource.data.joinedAt == resource.data.joinedAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'lastHeartbeatAt', 'updatedAt']))
+          || (request.resource.data.status == 'active'
+            && (resource.data.status == 'left'
+                || resource.data.classId == request.resource.data.classId
+                || get(/databases/$(database)/documents/Classes/$(resource.data.classId)).data.status in ['ended', 'paused']
+                || request.time > resource.data.lastHeartbeatAt + duration.value(5, 'm'))
+            && request.resource.data.lastHeartbeatAt == request.time
+            && get(/databases/$(database)/documents/Classes/$(request.resource.data.classId)).data.status == 'live'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'classId', 'subject', 'className', 'status', 'tabSessionId', 'joinedAt', 'lastHeartbeatAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /StudentFeedback/{feedbackId} {
+      allow get, list: if isSignedIn()
+        && (resource.data.studentId == request.auth.uid || isTeacher());
+      allow create: if isSignedIn()
+        && feedbackId.size() >= 1 && feedbackId.size() <= 128 && feedbackId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll(['id', 'classId', 'topicId', 'studentId', 'kind', 'phase', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['id', 'classId', 'topicId', 'studentId', 'kind', 'phase', 'updatedAt'])
+        && request.resource.data.id == feedbackId
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && request.resource.data.topicId is string && request.resource.data.topicId.size() >= 1 && request.resource.data.topicId.size() <= 128
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.kind in ['understanding', 'need_example', 'too_fast', 'confused']
+        && request.resource.data.phase in ['initial', 'after']
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/Classes/$(request.resource.data.classId));
+      allow update: if isSignedIn()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.classId == resource.data.classId
+        && request.resource.data.topicId == resource.data.topicId
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.kind in ['understanding', 'need_example', 'too_fast', 'confused']
+        && request.resource.data.phase in ['initial', 'after']
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kind', 'phase', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /AnonymousDoubts/{doubtId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && request.query.limit <= 100;
+      allow create: if isSignedIn()
+        && doubtId.size() >= 1 && doubtId.size() <= 128 && doubtId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll(['id', 'classId', 'topicId', 'studentId', 'text', 'upvoteCount', 'addressed', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['id', 'classId', 'topicId', 'studentId', 'text', 'upvoteCount', 'addressed', 'aiQuickAnswer', 'createdAt', 'updatedAt'])
+        && request.resource.data.id == doubtId
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && request.resource.data.topicId is string && request.resource.data.topicId.size() >= 1 && request.resource.data.topicId.size() <= 128
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() >= 2 && request.resource.data.text.size() <= 500
+        && request.resource.data.upvoteCount == 1
+        && request.resource.data.addressed == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/Classes/$(request.resource.data.classId));
+      allow update: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['id', 'classId', 'topicId', 'studentId', 'text', 'upvoteCount', 'addressed', 'aiQuickAnswer', 'createdAt', 'updatedAt'])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.classId == resource.data.classId
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          (isTeacher()
+            && get(/databases/$(database)/documents/Classes/$(resource.data.classId)).data.teacherId == request.auth.uid
+            && request.resource.data.addressed is bool
+            && (!('aiQuickAnswer' in request.resource.data) || (request.resource.data.aiQuickAnswer is string && request.resource.data.aiQuickAnswer.size() <= 1500))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['addressed', 'aiQuickAnswer', 'updatedAt']))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvoteCount', 'updatedAt'])
+            && ((request.resource.data.upvoteCount == resource.data.upvoteCount + 1
+                  && existsAfter(/databases/$(database)/documents/AnonymousDoubts/$(doubtId)/Upvotes/$(request.auth.uid)))
+                || (request.resource.data.upvoteCount == resource.data.upvoteCount - 1
+                    && request.resource.data.upvoteCount >= 1
+                    && !existsAfter(/databases/$(database)/documents/AnonymousDoubts/$(doubtId)/Upvotes/$(request.auth.uid)))))
+        );
+      allow delete: if isAdmin();
+
+      match /Upvotes/{studentId} {
+        allow get, list: if isSignedIn() && request.auth.uid == studentId;
+        allow create: if isSignedIn()
+          && studentId.size() >= 1 && studentId.size() <= 128 && studentId.matches('^[a-zA-Z0-9_\\-]+$')
+          && request.auth.uid == studentId
+          && request.resource.data.keys().hasOnly(['studentId', 'createdAt'])
+          && request.resource.data.studentId == studentId
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/AnonymousDoubts/$(doubtId));
+        allow delete: if isSignedIn() && request.auth.uid == studentId;
+      }
+    }
+
+    match /ClassRecordings/{recordingId} {
+      allow get: if isSignedIn() && (
+        resource.data.teacherId == request.auth.uid
+        || isAdmin()
+        || (
+          resource.data.status == 'AVAILABLE'
+          && (!('expiresAt' in resource.data) || request.time <= resource.data.expiresAt)
+          && (
+            (resource.data.accessScope == 'restricted_list' && request.auth.uid in resource.data.allowedStudentIds)
+            || (resource.data.accessScope == 'enrolled_subject'
+                && exists(/databases/$(database)/documents/Students/$(request.auth.uid))
+                && resource.data.subject in get(/databases/$(database)/documents/Students/$(request.auth.uid)).data.enrolledSubjects)
+          )
+        )
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || resource.data.teacherId == request.auth.uid
+        || (request.auth.uid in resource.data.allowedStudentIds)
+        || (
+          resource.data.accessScope == 'enrolled_subject'
+          && exists(/databases/$(database)/documents/Students/$(request.auth.uid))
+          && resource.data.subject in get(/databases/$(database)/documents/Students/$(request.auth.uid)).data.enrolledSubjects
+        )
+      );
+      allow create: if isTeacher()
+        && recordingId.size() >= 1 && recordingId.size() <= 128 && recordingId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll([
+          'id', 'classId', 'teacherId', 'teacherName', 'subject', 'className',
+          'topic', 'recordedDate', 'status', 'accessScope', 'allowedStudentIds',
+          'storagePath', 'durationSec', 'fileSizeBytes', 'consentConfirmed',
+          'retentionDays', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'institutionId', 'classId', 'teacherId', 'teacherName', 'subject', 'className',
+          'topic', 'recordedDate', 'status', 'accessScope', 'allowedStudentIds',
+          'storagePath', 'thumbnailPath', 'durationSec', 'fileSizeBytes', 'consentConfirmed',
+          'retentionDays', 'failureReason', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == recordingId
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && (!('institutionId' in request.resource.data) || (request.resource.data.institutionId is string && request.resource.data.institutionId.size() >= 2 && request.resource.data.institutionId.size() <= 64))
+        && request.resource.data.teacherName is string && request.resource.data.teacherName.size() >= 1 && request.resource.data.teacherName.size() <= 120
+        && request.resource.data.subject is string && request.resource.data.subject.size() >= 1 && request.resource.data.subject.size() <= 100
+        && request.resource.data.className is string && request.resource.data.className.size() >= 1 && request.resource.data.className.size() <= 140
+        && request.resource.data.topic is string && request.resource.data.topic.size() >= 1 && request.resource.data.topic.size() <= 200
+        && request.resource.data.recordedDate is string && request.resource.data.recordedDate.size() >= 4 && request.resource.data.recordedDate.size() <= 20
+        && request.resource.data.status in ['RECORDING', 'PROCESSING', 'AVAILABLE', 'FAILED']
+        && request.resource.data.accessScope in ['enrolled_subject', 'restricted_list']
+        && request.resource.data.allowedStudentIds is list && request.resource.data.allowedStudentIds.size() <= 100
+        && request.resource.data.storagePath is string && request.resource.data.storagePath.size() >= 1 && request.resource.data.storagePath.size() <= 300
+        && (!('thumbnailPath' in request.resource.data) || (request.resource.data.thumbnailPath is string && request.resource.data.thumbnailPath.size() <= 300))
+        && request.resource.data.durationSec is int && request.resource.data.durationSec >= 0 && request.resource.data.durationSec <= 43200
+        && request.resource.data.fileSizeBytes is int && request.resource.data.fileSizeBytes >= 0 && request.resource.data.fileSizeBytes <= 2147483648
+        && request.resource.data.consentConfirmed is bool
+        && request.resource.data.retentionDays is int && request.resource.data.retentionDays >= 1 && request.resource.data.retentionDays <= 365
+        && (!('failureReason' in request.resource.data) || (request.resource.data.failureReason is string && request.resource.data.failureReason.size() <= 400))
+        && (!('expiresAt' in request.resource.data) || request.resource.data.expiresAt is timestamp)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/Classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
+      allow update: if isTeacher()
+        && request.resource.data.keys().hasOnly([
+          'id', 'institutionId', 'classId', 'teacherId', 'teacherName', 'subject', 'className',
+          'topic', 'recordedDate', 'status', 'accessScope', 'allowedStudentIds',
+          'storagePath', 'thumbnailPath', 'durationSec', 'fileSizeBytes', 'consentConfirmed',
+          'retentionDays', 'failureReason', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.classId == resource.data.classId
+        && request.resource.data.teacherId == resource.data.teacherId
+        && request.resource.data.status in ['RECORDING', 'PROCESSING', 'AVAILABLE', 'FAILED']
+        && request.resource.data.accessScope in ['enrolled_subject', 'restricted_list']
+        && request.resource.data.allowedStudentIds is list && request.resource.data.allowedStudentIds.size() <= 100
+        && request.resource.data.storagePath is string && request.resource.data.storagePath.size() >= 1 && request.resource.data.storagePath.size() <= 300
+        && (!('thumbnailPath' in request.resource.data) || (request.resource.data.thumbnailPath is string && request.resource.data.thumbnailPath.size() <= 300))
+        && request.resource.data.durationSec is int && request.resource.data.durationSec >= 0 && request.resource.data.durationSec <= 43200
+        && request.resource.data.fileSizeBytes is int && request.resource.data.fileSizeBytes >= 0 && request.resource.data.fileSizeBytes <= 2147483648
+        && request.resource.data.retentionDays is int && request.resource.data.retentionDays >= 1 && request.resource.data.retentionDays <= 365
+        && (!('failureReason' in request.resource.data) || (request.resource.data.failureReason is string && request.resource.data.failureReason.size() <= 400))
+        && (!('expiresAt' in request.resource.data) || request.resource.data.expiresAt is timestamp)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (isAdmin() || resource.data.teacherId == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'accessScope', 'allowedStudentIds', 'storagePath', 'thumbnailPath',
+          'durationSec', 'fileSizeBytes', 'retentionDays', 'failureReason', 'expiresAt', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+    }
+
+    match /Quizzes/{quizId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && request.query.limit <= 100;
+      allow create: if isTeacher()
+        && quizId.size() >= 1 && quizId.size() <= 128 && quizId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll([
+          'id', 'classId', 'topicId', 'topicTitle', 'teacherId',
+          'status', 'beforeUnderstandingPct', 'beforeTotalVotes', 'questions', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'classId', 'topicId', 'topicTitle', 'teacherId',
+          'status', 'beforeUnderstandingPct', 'beforeTotalVotes', 'questions', 'createdAt', 'closedAt'
+        ])
+        && request.resource.data.id == quizId
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && request.resource.data.topicId is string && request.resource.data.topicId.size() >= 1 && request.resource.data.topicId.size() <= 128
+        && request.resource.data.topicTitle is string && request.resource.data.topicTitle.size() >= 1 && request.resource.data.topicTitle.size() <= 200
+        && request.resource.data.status in ['live', 'closed']
+        && request.resource.data.beforeUnderstandingPct is int && request.resource.data.beforeUnderstandingPct >= 0 && request.resource.data.beforeUnderstandingPct <= 100
+        && request.resource.data.beforeTotalVotes is int && request.resource.data.beforeTotalVotes >= 0 && request.resource.data.beforeTotalVotes <= 10000
+        && request.resource.data.questions is list && request.resource.data.questions.size() >= 1 && request.resource.data.questions.size() <= 5
+        && request.resource.data.createdAt == request.time
+        && (!('closedAt' in request.resource.data) || request.resource.data.closedAt is timestamp)
+        && get(/databases/$(database)/documents/Classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
+      allow update: if isTeacher()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.classId == resource.data.classId
+        && request.resource.data.teacherId == resource.data.teacherId
+        && request.resource.data.status in ['live', 'closed']
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (!('closedAt' in request.resource.data) || request.resource.data.closedAt is timestamp)
+        && (isAdmin() || resource.data.teacherId == request.auth.uid)
+        && resource.data.status != 'closed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt']);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+    }
+
+    match /LearningProgress/{progressId} {
+      allow get, list: if isSignedIn()
+        && (resource.data.studentId == request.auth.uid || isTeacher());
+      allow create: if isSignedIn()
+        && progressId.size() >= 1 && progressId.size() <= 128 && progressId.matches('^[a-zA-Z0-9_\\-]+$')
+        && request.resource.data.keys().hasAll(['id', 'studentId', 'classId', 'subject', 'kind', 'updatedAt'])
+        && request.resource.data.keys().hasOnly([
+          'id', 'studentId', 'classId', 'subject', 'kind', 'quizId', 'recordingId',
+          'understandingAfter', 'score', 'totalQuestions', 'answers',
+          'lastPositionSec', 'durationSec', 'completed', 'updatedAt'
+        ])
+        && request.resource.data.id == progressId
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.classId is string && request.resource.data.classId.size() >= 1 && request.resource.data.classId.size() <= 128
+        && request.resource.data.subject is string && request.resource.data.subject.size() >= 1 && request.resource.data.subject.size() <= 100
+        && request.resource.data.kind in ['quiz_submission', 'video_resume']
+        && (!('quizId' in request.resource.data) || request.resource.data.quizId is string)
+        && (!('recordingId' in request.resource.data) || request.resource.data.recordingId is string)
+        && (!('understandingAfter' in request.resource.data) || request.resource.data.understandingAfter in ['clear', 'still_unsure'])
+        && (!('score' in request.resource.data) || (request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 20))
+        && (!('totalQuestions' in request.resource.data) || (request.resource.data.totalQuestions is int && request.resource.data.totalQuestions >= 0 && request.resource.data.totalQuestions <= 20))
+        && (!('lastPositionSec' in request.resource.data) || (request.resource.data.lastPositionSec is number && request.resource.data.lastPositionSec >= 0))
+        && (!('durationSec' in request.resource.data) || (request.resource.data.durationSec is number && request.resource.data.durationSec >= 0))
+        && (!('completed' in request.resource.data) || request.resource.data.completed is bool)
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/Classes/$(request.resource.data.classId));
+      allow update: if isSignedIn()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.classId == resource.data.classId
+        && request.resource.data.kind == resource.data.kind
+        && (!('understandingAfter' in request.resource.data) || request.resource.data.understandingAfter in ['clear', 'still_unsure'])
+        && (!('score' in request.resource.data) || (request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 20))
+        && (!('totalQuestions' in request.resource.data) || (request.resource.data.totalQuestions is int && request.resource.data.totalQuestions >= 0 && request.resource.data.totalQuestions <= 20))
+        && (!('lastPositionSec' in request.resource.data) || (request.resource.data.lastPositionSec is number && request.resource.data.lastPositionSec >= 0))
+        && (!('durationSec' in request.resource.data) || (request.resource.data.durationSec is number && request.resource.data.durationSec >= 0))
+        && (!('completed' in request.resource.data) || request.resource.data.completed is bool)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'understandingAfter', 'score', 'totalQuestions', 'answers',
+          'lastPositionSec', 'durationSec', 'completed', 'updatedAt'
+        ]);
+      allow delete: if isAdmin();
+    }
+  }
+}

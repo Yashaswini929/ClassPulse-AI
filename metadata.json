@@ -1,0 +1,6 @@
+{
+  "name": "ClassPulse AI",
+  "description": "Smart classroom engagement and real-time understanding system with anonymous QR feedback, topic-wise confusion analytics, AI-assisted explanations, and before-and-after learning improvement tracking.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

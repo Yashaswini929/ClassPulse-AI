@@ -1,0 +1,304 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Core authenticated user profile with immutable role metadata and PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "activePortal": { "type": "string", "enum": ["student", "teacher"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Instructor profile linked to user account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "department", "verified", "createdAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student profile and enrolled subjects.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rollNumber": { "type": "string", "maxLength": 40 },
+        "enrolledSubjects": { "type": "array", "description": "Bounded list of enrolled subject names (max 20)." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "enrolledSubjects", "createdAt"]
+    },
+    "Institution": {
+      "title": "Institution",
+      "description": "Registered School or College institution managed by an Institution Administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["School", "College"] },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "adminName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "type", "adminUid", "adminEmail", "adminName", "createdAt", "updatedAt"]
+    },
+    "InstitutionMember": {
+      "title": "InstitutionMember",
+      "description": "Admin-registered student or teacher within a specific School or College.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["student", "teacher"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mobileNumber": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "rollOrDept": { "type": "string", "maxLength": 80 },
+        "assignedSubjects": { "type": "array" },
+        "assignedClasses": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "deactivated"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "userId", "role", "name", "mobileNumber", "assignedSubjects", "assignedClasses", "status", "createdAt", "updatedAt"]
+    },
+    "ClassroomClass": {
+      "title": "ClassroomClass",
+      "description": "Physical or online class session with live lifecycle status and join code.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "activeTopicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["physical", "online"] },
+        "status": { "type": "string", "enum": ["upcoming", "live", "paused", "ended"] },
+        "scheduledDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "scheduledTime": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "joinCode": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "connectedCount": { "type": "integer" },
+        "recordingStatus": { "type": "string", "enum": ["IDLE", "RECORDING", "PROCESSING", "AVAILABLE", "FAILED"] },
+        "activeQuizId": { "type": "string", "maxLength": 128 },
+        "lessonNotes": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teacherId", "teacherName", "subject", "className", "topic", "activeTopicId", "mode", "status", "scheduledDate", "scheduledTime", "joinCode", "connectedCount", "recordingStatus", "createdAt", "updatedAt"]
+    },
+    "ClassTopic": {
+      "title": "ClassTopic",
+      "description": "Topic segment within a class for topic-wise confusion and before/after tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "order": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "needs_review", "re_explained", "clear"] },
+        "aiSummary": { "type": "string", "maxLength": 1000 },
+        "aiExplanation": { "type": "string", "maxLength": 2500 },
+        "aiExample": { "type": "string", "maxLength": 2500 },
+        "aiTeachingTip": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "teacherId", "title", "order", "status", "createdAt"]
+    },
+    "ClassAttendance": {
+      "title": "ClassAttendance",
+      "description": "Single active live-class lock per student UID enforcing the One Student - One Live Class rule.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "status": { "type": "string", "enum": ["active", "left"] },
+        "tabSessionId": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastHeartbeatAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "classId", "subject", "className", "status", "tabSessionId", "joinedAt", "lastHeartbeatAt", "updatedAt"]
+    },
+    "StudentFeedback": {
+      "title": "StudentFeedback",
+      "description": "One-tap anonymous understanding pulse tied to a class and topic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["understanding", "need_example", "too_fast", "confused"] },
+        "phase": { "type": "string", "enum": ["initial", "after"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "topicId", "studentId", "kind", "phase", "updatedAt"]
+    },
+    "AnonymousDoubt": {
+      "title": "AnonymousDoubt",
+      "description": "Student question displayed anonymously in classroom dashboards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "upvoteCount": { "type": "integer" },
+        "addressed": { "type": "boolean" },
+        "aiQuickAnswer": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "topicId", "studentId", "text", "upvoteCount", "addressed", "createdAt", "updatedAt"]
+    },
+    "ClassRecording": {
+      "title": "ClassRecording",
+      "description": "Metadata and protected playback pointer for recorded online classes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "recordedDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["RECORDING", "PROCESSING", "AVAILABLE", "FAILED"] },
+        "accessScope": { "type": "string", "enum": ["enrolled_subject", "restricted_list"] },
+        "allowedStudentIds": { "type": "array", "description": "Bounded list of explicitly authorized student UIDs (max 100)." },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "thumbnailPath": { "type": "string", "maxLength": 300 },
+        "durationSec": { "type": "integer" },
+        "fileSizeBytes": { "type": "integer" },
+        "consentConfirmed": { "type": "boolean" },
+        "retentionDays": { "type": "integer" },
+        "failureReason": { "type": "string", "maxLength": 400 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "teacherId", "teacherName", "subject", "className", "topic", "recordedDate", "status", "accessScope", "allowedStudentIds", "storagePath", "durationSec", "fileSizeBytes", "consentConfirmed", "retentionDays", "createdAt", "updatedAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "Follow-up assessment or practice quiz tied to a class and topic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["live", "closed"] },
+        "beforeUnderstandingPct": { "type": "integer" },
+        "beforeTotalVotes": { "type": "integer" },
+        "questions": { "type": "array", "description": "Bounded array of up to 5 MCQ items." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "topicId", "topicTitle", "teacherId", "status", "beforeUnderstandingPct", "beforeTotalVotes", "questions", "createdAt"]
+    },
+    "LearningProgress": {
+      "title": "LearningProgress",
+      "description": "Per-student progress record covering quiz responses, class comprehension, and recording resume timestamps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "kind": { "type": "string", "enum": ["quiz_submission", "video_resume"] },
+        "quizId": { "type": "string", "maxLength": 128 },
+        "recordingId": { "type": "string", "maxLength": 128 },
+        "understandingAfter": { "type": "string", "enum": ["clear", "still_unsure"] },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "answers": { "type": "array" },
+        "lastPositionSec": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "classId", "subject", "kind", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/Users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authenticated user account and role metadata."
+    },
+    "/Teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Instructor profiles."
+    },
+    "/Students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Student profiles and subject enrollments."
+    },
+    "/Classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassroomClass" },
+      "description": "Physical and online classroom sessions."
+    },
+    "/Classes/{classId}/Topics/{topicId}": {
+      "schema": { "$ref": "#/entities/ClassTopic" },
+      "description": "Topics taught within each class."
+    },
+    "/ClassAttendance/{studentId}": {
+      "schema": { "$ref": "#/entities/ClassAttendance" },
+      "description": "Single-document per-student lock enforcing One Student - One Live Class."
+    },
+    "/StudentFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/StudentFeedback" },
+      "description": "One-tap understanding feedback entries."
+    },
+    "/AnonymousDoubts/{doubtId}": {
+      "schema": { "$ref": "#/entities/AnonymousDoubt" },
+      "description": "Anonymous student doubts for live classes."
+    },
+    "/ClassRecordings/{recordingId}": {
+      "schema": { "$ref": "#/entities/ClassRecording" },
+      "description": "Protected recording metadata and retention policy records."
+    },
+    "/Quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Follow-up quizzes and practice assessments."
+    },
+    "/Institutions/{institutionId}": {
+      "schema": { "$ref": "#/entities/Institution" },
+      "description": "Registered schools and colleges."
+    },
+    "/Institutions/{institutionId}/Members/{memberId}": {
+      "schema": { "$ref": "#/entities/InstitutionMember" },
+      "description": "Admin-managed student and teacher roster with mobile numbers isolated per institution."
+    },
+    "/LearningProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/LearningProgress" },
+      "description": "Student quiz attempts and recording resume positions."
+    }
+  }
+}

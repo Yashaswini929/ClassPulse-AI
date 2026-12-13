@@ -1,0 +1,19 @@
+{
+  "name": "ClassPulse AI — Smart Classroom Engagement & Understanding",
+  "short_name": "ClassPulse AI",
+  "description": "Real-time classroom understanding analytics, anonymous student feedback, online video recording, AI tutoring, and single-class attendance tracking.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8FAFC",
+  "theme_color": "#1D4ED8",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
